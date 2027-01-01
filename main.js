@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.min.js?v=6';
+import * as THREE from './vendor/three.min.js?v=7';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=6';
+import { TITLE, WINNERS } from './winners.js?v=7';
 
 const TAU = Math.PI * 2;
 const REPEATS = 3;            // názov pohára je po obvode trikrát, aby bol vždy nejaký vpredu

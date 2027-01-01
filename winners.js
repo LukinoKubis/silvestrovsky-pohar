@@ -4,6 +4,6 @@ export const TITLE = ['Silvestrovský pohár', 'Martina Gurbaľa'];
 export const WINNERS = [
   { year: 2026, names: ['Lukáš Kubis', 'Martin Mezei'] },
   { year: 2025, names: ['Marek Lysičan', '...........'] },
-  { year: 2024, names: ['Lukáš Kubis', 'Kristína Sollarová'] },
+  { year: 2024, names: ['Lukáš Kubis', 'Kristína Sollárová'] },
   { year: 2023, names: ['Lukáš Kubis', 'Andrej Mikuš'] },
 ];
