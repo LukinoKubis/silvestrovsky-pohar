@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.min.js?v=4';
+import * as THREE from './vendor/three.min.js?v=5';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=4';
+import { TITLE, WINNERS } from './winners.js?v=5';
 
 const TAU = Math.PI * 2;
 const REPEATS = 3;            // názov pohára je po obvode trikrát, aby bol vždy nejaký vpredu
@@ -10,13 +10,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const years = [...WINNERS].sort((a, b) => a.year - b.year);   // najstarší hore
 // Pohár má stále päť prstencov. Prvých päť rokov ide zhora nadol, ďalších päť do vedľajšieho
 // stĺpca a tak dookola: 3 stĺpce = 15 rokov, potom sa stĺpce zužujú (6 stĺpcov = 30 rokov).
-// Kým stĺpec nemá vlastný rok, opakuje sa v ňom starší, aby pohár nebol z boku prázdny.
+// Každý rok je na pohári práve raz, voľné miesta ostávajú prázdne a čakajú na ďalších víťazov.
 const bandCount = 5;
 const slots = Math.max(3, Math.ceil(years.length / bandCount));
-const ringYears = Array.from({ length: bandCount }, (_, ring) => {
-  const own = years.map((_, i) => i).filter(i => i % bandCount === ring);
-  return own.length ? Array.from({ length: slots }, (_, s) => own[s % own.length]) : null;
-});
+const ringYears = Array.from({ length: bandCount }, (_, ring) =>
+  Array.from({ length: slots }, (_, s) => ring + s * bandCount));   // poradie roka na danom mieste
 const barrelTop = BASE_H + bandCount * BAND_H;
 const bandR = i => 0.78 + i * 0.075;                          // každý nižší prstenec je o stupienok širší
 const baseR = bandR(bandCount - 1);
@@ -203,15 +201,12 @@ const drawYear = (w, x, cell, H, ctx, ink, grow) => {
   names.forEach((n, i) => text(ctx, n, x, H * 0.3 + line * (i + 0.9) - size * (1 - fit) * 0.35, size * fit, cell * 0.8, ink, grow));
 };
 function ringMaterial(k) {
-  const ring = ringYears[k];
-  if (!ring) return silver;
-  const single = ring.every(i => i === ring[0]), cells = single ? 1 : slots;
   const draw = (ctx, ink, grow, W, H) => {
-    const cell = W / cells;
-    for (let s = 0; s < cells; s++) drawYear(years[ring[s]], (s + 0.5) * cell, cell, H, ctx, ink, grow);
-    for (let s = 0; s <= cells; s++) icon(ctx, k % 3, s * cell, H / 2, Math.min(H * 0.17, cell * 0.07), ink, grow);
+    const cell = W / slots;
+    ringYears[k].forEach((i, s) => { if (years[i]) drawYear(years[i], (s + 0.5) * cell, cell, H, ctx, ink, grow); });
+    for (let s = 0; s <= slots; s++) icon(ctx, k % 3, s * cell, H / 2, Math.min(H * 0.17, cell * 0.07), ink, grow);
   };
-  return engraved(bandR(k), BAND_H, draw, undefined, undefined, single ? slots : 1, single ? 2048 : slots > 3 ? 6144 : 4096);
+  return engraved(bandR(k), BAND_H, draw, undefined, undefined, 1, slots > 3 ? 6144 : 4096);
 }
 
 // Názov pohára: malý prvý riadok, pod ním veľké meno, každé slovo na vlastnom riadku
@@ -487,14 +482,9 @@ function select(i) {
   document.body.classList.toggle('close', i >= 0);
   goal = view(i);
   if (i >= 0) {
-    // natočiť ku kamere najbližší stĺpec s týmto rokom
-    const az = controls.getAzimuthalAngle(), now = cup.rotation.y;
-    const turns = ringYears[i % bandCount].flatMap((y, s) => {
-      if (y !== i) return [];
-      const a = az - s * TAU / slots;
-      return [a + Math.round((now - a) / TAU) * TAU];
-    });
-    goal.rot = turns.reduce((a, b) => Math.abs(b - now) < Math.abs(a - now) ? b : a);
+    // natočiť stĺpec s týmto rokom ku kamere kratšou stranou
+    const now = cup.rotation.y, a = controls.getAzimuthalAngle() - Math.floor(i / bandCount) * TAU / slots;
+    goal.rot = a + Math.round((now - a) / TAU) * TAU;
   }
 }
 controls.addEventListener('start', () => { goal = null; });
