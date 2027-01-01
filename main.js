@@ -1,11 +1,11 @@
-import * as THREE from './vendor/three.min.js?v=2';
+import * as THREE from './vendor/three.min.js?v=3';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=2';
+import { TITLE, WINNERS } from './winners.js?v=3';
 
 const TAU = Math.PI * 2;
 const REPEATS = 3;            // každý nápis je po obvode trikrát, aby bol vždy nejaký vpredu
 const BAND_H = 0.46;
-const BASE_H = 0.2;
+const BASE_H = 0.42;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const years = [...WINNERS].sort((a, b) => a.year - b.year);   // najstarší hore
 const bandCount = Math.max(5, years.length);
@@ -96,7 +96,7 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 24), skyMat));
 
 // ---------- rytie ----------
 // draw(ctx, ink, grow) nakreslí motív; z toho vznikne farba (tmavšie ryhy) aj normálová mapa (hĺbka).
-function engraved(radius, height, draw) {
+function engraved(radius, height, draw, metal = '#e4e8ee', ink = '#3a3f4b') {
   const W = 2048;             // jedna tretina obvodu, textúra sa opakuje
   const H = Math.round(W * height / (TAU * radius / REPEATS));
   const make = () => {
@@ -105,8 +105,8 @@ function engraved(radius, height, draw) {
     return [c, c.getContext('2d', { willReadFrequently: true })];
   };
   const [color, cc] = make();
-  cc.fillStyle = '#e4e8ee'; cc.fillRect(0, 0, W, H);
-  draw(cc, '#3a3f4b', 0, W, H);
+  cc.fillStyle = metal; cc.fillRect(0, 0, W, H);
+  draw(cc, ink, 0, W, H);
 
   const [depth, dc] = make();
   dc.fillStyle = '#fff'; dc.fillRect(0, 0, W, H);
@@ -139,8 +139,8 @@ function engraved(radius, height, draw) {
   });
 }
 
-function text(ctx, str, x, y, size, maxW, ink, grow, spacing = 0.04) {
-  ctx.font = `600 ${size}px Barlow`;
+function text(ctx, str, x, y, size, maxW, ink, grow, spacing = 0.04, font = '600 {}px Barlow') {
+  ctx.font = font.replace('{}', size);
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * spacing}px`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round';
@@ -150,28 +150,53 @@ function text(ctx, str, x, y, size, maxW, ink, grow, spacing = 0.04) {
   ctx.fillText(str, cx, y, maxW);
 }
 
-function star(ctx, x, y, r, ink, grow) {
+// Tri disciplíny Aktivít: 0 kreslenie (ceruzka), 1 pantomíma (maska), 2 rozprávanie (bublina)
+function icon(ctx, kind, x, y, r, ink, grow = 0) {
+  ctx.save();
+  ctx.translate(x, y);
   ctx.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const a = i / 16 * TAU, q = i % 2 ? r * 0.28 : i % 4 ? r * 0.6 : r;
-    ctx.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q);
+  if (kind === 0) {
+    ctx.rotate(Math.PI / 4);
+    const w = r * 0.3;
+    ctx.rect(-w, -r * 1.1, w * 2, r * 0.3);
+    ctx.rect(-w, -r * 0.68, w * 2, r * 1.05);
+    ctx.moveTo(-w, r * 0.48); ctx.lineTo(w, r * 0.48); ctx.lineTo(0, r * 1.15); ctx.closePath();
+  } else if (kind === 1) {
+    ctx.moveTo(-r * 0.85, -r * 0.8);
+    ctx.quadraticCurveTo(0, -r * 0.5, r * 0.85, -r * 0.8);
+    ctx.bezierCurveTo(r * 0.95, r * 0.3, r * 0.55, r * 0.85, 0, r);
+    ctx.bezierCurveTo(-r * 0.55, r * 0.85, -r * 0.95, r * 0.3, -r * 0.85, -r * 0.8);
+    ctx.closePath();
+    for (const q of [-1, 1]) { ctx.moveTo(q * r * 0.4 + r * 0.2, -r * 0.18); ctx.ellipse(q * r * 0.4, -r * 0.18, r * 0.2, r * 0.12, 0, 0, TAU); }
+    ctx.moveTo(-r * 0.45, r * 0.22);
+    ctx.quadraticCurveTo(0, r * 0.45, r * 0.45, r * 0.22);
+    ctx.quadraticCurveTo(0, r * 0.95, -r * 0.45, r * 0.22);
+  } else {
+    ctx.roundRect(-r, -r * 0.8, r * 2, r * 1.3, r * 0.35);
+    ctx.moveTo(-r * 0.5, r * 0.5); ctx.lineTo(r * 0.05, r * 0.5); ctx.lineTo(-r * 0.6, r * 1.05); ctx.closePath();
+    for (const q of [-1, 0, 1]) { ctx.moveTo(q * r * 0.5 + r * 0.14, -r * 0.15); ctx.arc(q * r * 0.5, -r * 0.15, r * 0.14, 0, TAU); }
   }
-  ctx.closePath();
   ctx.fillStyle = ctx.strokeStyle = ink;
   if (grow) { ctx.lineWidth = grow * 2; ctx.stroke(); }
-  ctx.fill();
+  ctx.fill('evenodd');
+  ctx.restore();
 }
 
-const drawYear = w => (ctx, ink, grow, W, H) => {
+const drawYear = (w, k) => (ctx, ink, grow, W, H) => {
   const line = H * 0.58 / w.names.length, size = Math.min(H * 0.29, line * 0.93);
   text(ctx, String(w.year), W / 2, H * 0.28, H * 0.23, W * 0.8, ink, grow, 0.12);
   w.names.forEach((name, i) => text(ctx, name.toLocaleUpperCase('sk'), W / 2, H * 0.3 + line * (i + 0.9), size, W * 0.8, ink, grow));
-  for (const x of [0, W]) star(ctx, x, H / 2, H * 0.13, ink, grow);
+  for (const x of [0, W]) icon(ctx, k % 3, x, H / 2, H * 0.17, ink, grow);
 };
 
+// Názov pohára: malý prvý riadok, pod ním veľké meno, každé slovo na vlastnom riadku
+const DECO = '{}px Limelight';
 const drawTitle = (ctx, ink, grow, W, H) => {
-  TITLE.forEach((t, i) => text(ctx, t.toLocaleUpperCase('sk'), W / 2, H * (0.44 + i * 0.36), H * 0.3, W * 0.84, ink, grow, 0.05));
-  for (const x of [0, W]) star(ctx, x, H / 2, H * 0.2, ink, grow);
+  const up = t => t.toLocaleUpperCase('sk'), words = TITLE[1].split(' ');
+  text(ctx, up(TITLE[0]), W / 2, H * 0.215, H * 0.125, W * 0.8, ink, grow, 0.08, DECO);
+  words.forEach((t, i) => text(ctx, up(t), W / 2, H * (0.3 + 0.62 * (i + 1) / words.length - 0.03), H * 0.61 / words.length, W * 0.8, ink, grow, 0.03, DECO));
+  ctx.fillStyle = ink;
+  for (const x of [0, W]) for (let i = 0; i < 3; i++) icon(ctx, i, x, H * (0.2 + i * 0.3), H * 0.1, ink, grow);
 };
 
 // ---------- tvar pohára ----------
@@ -209,38 +234,112 @@ function band(r, y, h, material) {
 }
 const curve = (pts, n = 40) => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(n).map(v => [v.x, v.y]);
 
+// ---------- herný plán a figúrky ----------
+const TILES = 12, PAWNS = ['#e5383b', '#2f7bff', '#2fb35a', '#ffc21a'];
+const pawnGeometry = new THREE.LatheGeometry([
+  [0, 0], [0.085, 0], [0.09, 0.015], [0.085, 0.035], [0.05, 0.07], [0.032, 0.14], [0.028, 0.165], [0.045, 0.175],
+  ...Array.from({ length: 11 }, (_, i) => [Math.sin(2.55 - i * 0.255) * 0.062, 0.222 - Math.cos(i * 0.255 + 0.59) * 0.062]),
+].map(p => new THREE.Vector2(Math.max(0, p[0]), p[1])), 32);
+
+function boardMaterial(inner, outer) {
+  const S = 2048, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d'), half = S / 2, k = half / outer;
+  x.fillStyle = '#ffc658'; x.fillRect(0, 0, S, S);
+  const colors = ['#c62839', '#1d4fb8', '#1f8a4c'];
+  for (let i = 0; i < TILES; i++) {
+    const a = i * TAU / TILES, w = TAU / TILES / 2 - 0.012, mid = (inner + outer) / 2 * k;
+    x.save();
+    x.translate(half, half);
+    x.rotate(-a);                       // spodok políčka smeruje von, k divákovi
+    x.beginPath();
+    x.arc(0, 0, (outer - 0.02) * k, Math.PI / 2 - w, Math.PI / 2 + w);
+    x.arc(0, 0, (inner + 0.02) * k, Math.PI / 2 + w, Math.PI / 2 - w, true);
+    x.closePath();
+    x.fillStyle = i ? colors[i % 3] : '#0c1430';
+    x.fill();
+    if (i) icon(x, i % 3, 0, mid, 62, '#fff');
+    else text(x, '12', 0, mid + 52, 150, 300, '#ffc658', 0, 0, DECO);   // polnoc
+    x.restore();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = maxAniso;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15 });
+}
+
+// Každých pár sekúnd jedna figúrka preskočí o políčko, v smere hodinových ručičiek
+const pawnState = PAWNS.map((_, i) => ({ tile: -(i * 3 + 1), hop: 1 }));
+let pawns = [], nextHop = 1.5, turn = 0;
+function updatePawns(dt) {
+  if (!calm && (nextHop -= dt) < 0) {
+    nextHop = 1.1;
+    const p = pawnState[turn++ % PAWNS.length];
+    p.tile--; p.hop = 0;
+  }
+  for (const p of pawnState) p.hop = Math.min(1, p.hop + dt / 0.55);
+  for (const m of pawns) {
+    const i = m.userData.i, p = pawnState[i], e = p.hop * p.hop * (3 - 2 * p.hop);
+    const a = (p.tile + 1 - e + (i % 2 ? 0.24 : -0.24)) * TAU / TILES, rad = baseR + (i < 2 ? 0.22 : 0.45);
+    m.position.set(Math.sin(a) * rad, 0.095 + Math.sin(p.hop * Math.PI) * 0.16, Math.cos(a) * rad);
+  }
+}
+
 let cupHeight = 0;
 function buildCup() {
-  // podstavec
-  const R = baseR;
-  lathe([[0, 0], [R + 0.13, 0], [R + 0.14, 0.02], [R + 0.14, 0.075], [R + 0.125, 0.095]]);
-  ring(R + 0.1, 0.1, 0.026);
-  lathe(curve([[R + 0.1, 0.1], [R + 0.05, 0.12], [R + 0.01, 0.155], [R, BASE_H]], 16));
+  // herný plán: dvanásť políčok ako hodiny na ciferníku
+  const R = baseR, B = R + 0.6;
+  lathe([[0, 0], [B, 0], [B + 0.02, 0.02], [B + 0.02, 0.07], [B, 0.09], [R, 0.09]]);
+  ring(B - 0.01, 0.09, 0.022);
+  const board = new THREE.Mesh(new THREE.RingGeometry(R + 0.08, B - 0.02, 144, 1), boardMaterial(R + 0.08, B - 0.02));
+  board.rotation.x = -Math.PI / 2; board.position.y = 0.094;
+  cup.add(board);
+  PAWNS.forEach((color, i) => {
+    const pawn = new THREE.Mesh(pawnGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.1 }));
+    pawn.name = 'pawn';
+    pawn.userData.i = i;
+    cup.add(pawn);
+  });
+  ring(R + 0.08, 0.1, 0.02);
+  lathe(curve([[R + 0.08, 0.1], [R + 0.03, 0.14], [R - 0.03, 0.24], [R - 0.01, 0.36], [R, BASE_H]], 24));
+  ring(R, BASE_H, 0.02);
   // stupňovitá veža: jeden prstenec na rok
   for (let i = 0; i < bandCount; i++) {
     const r = bandR(i), top = bandY(i) + BAND_H / 2;
-    band(r, bandY(i), BAND_H, years[i] ? engraved(r, BAND_H, drawYear(years[i])) : silver);
+    band(r, bandY(i), BAND_H, years[i] ? engraved(r, BAND_H, drawYear(years[i], i)) : silver);
     lathe([[i ? bandR(i - 1) : 0.66, top], [r, top]]);
     ring(r, top, 0.02);
   }
-  // golier s názvom
+  // zlatý bubon s názvom pohára, širší než prstenec pod ním
+  const D = 0.86, DH = 0.72;
   let y = barrelTop;
-  lathe(curve([[0.74, y], [0.72, y + 0.05], [0.67, y + 0.08], [0.66, y + 0.1]], 16));
-  y += 0.1;
-  band(0.66, y + 0.19, 0.38, engraved(0.66, 0.38, drawTitle));
-  y += 0.38;
-  ring(0.66, y, 0.024);
-  // driek s brúseným zlatým kameňom
-  lathe(curve([[0.66, y], [0.5, y + 0.04], [0.27, y + 0.13], [0.15, y + 0.28], [0.12, y + 0.4]], 40));
-  y += 0.54;
-  const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(0.21, 1),
-    new THREE.MeshStandardMaterial({ color: '#ffc658', metalness: 1, roughness: 0.12, flatShading: true }));
-  gem.position.y = y;
-  cup.add(gem);
-  ring(0.125, y - 0.17, 0.028, silver);
-  ring(0.125, y + 0.17, 0.028, silver);
+  lathe(curve([[0.74, y], [0.69, y + 0.05], [0.74, y + 0.1], [D, y + 0.13]], 24));
+  y += 0.13;
+  band(D, y + DH / 2, DH, engraved(D, DH, drawTitle, '#ffc658', '#2a1705'));
+  ring(D, y, 0.034, silver);
+  y += DH;
+  ring(D, y, 0.034, silver);
+  // presýpacie hodiny
+  lathe(curve([[D, y], [0.7, y + 0.06], [0.46, y + 0.1], [0.34, y + 0.15]], 24));
+  y += 0.15;
+  const plate = [[0, 0], [0.33, 0], [0.345, 0.02], [0.33, 0.045], [0, 0.045]];
+  lathe(plate.map(([r, h]) => [r, y + h]), null, gold);
+  const g = y + 0.045, GH = 0.62;
+  const sand = new THREE.MeshStandardMaterial({ color: '#ffb52e', roughness: 0.6, emissive: '#7a4300', emissiveIntensity: 0.35, side: THREE.DoubleSide });
+  lathe([[0, g + 0.2], [0.06, g + 0.165], [0.2, g + 0.08], [0.205, g]], null, sand);
+  lathe([[0.012, g + GH / 2], [0.085, g + 0.42], [0.155, g + 0.47], [0, g + 0.455]], null, sand);
+  lathe([[0.007, g + 0.18], [0.007, g + GH / 2]], null, sand);
+  const glass = new THREE.MeshStandardMaterial({ color: '#dcebff', roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.24, depthWrite: false });
+  lathe(curve([[0.215, g], [0.22, g + 0.1], [0.14, g + 0.21], [0.025, g + GH / 2], [0.14, g + 0.41], [0.22, g + 0.52], [0.215, g + GH]], 60), null, glass);
+  for (let i = 0; i < 4; i++) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, GH, 12), gold);
+    post.position.set(Math.sin(i * TAU / 4) * 0.285, g + GH / 2, Math.cos(i * TAU / 4) * 0.285);
+    cup.add(post);
+  }
+  y = g + GH;
+  lathe(plate.map(([r, h]) => [r, y + h]), null, gold);
   // čaša na šampanské, zdola brúsená do 12 plôšok
-  const b = y + 0.15;
+  const b = y + 0.04;
   const facet = a => { const w = TAU / 12; return Math.cos(w / 2) / Math.cos((a % w) - w / 2); };
   lathe(curve([[0.1, b], [0.14, b + 0.08], [0.38, b + 0.18], [0.66, b + 0.33], [0.82, b + 0.53], [0.87, b + 0.72], [0.89, b + 0.8]], 90),
     (v, a) => THREE.MathUtils.lerp(facet(a), 1, THREE.MathUtils.smoothstep(v, b + 0.5, b + 0.56)));
@@ -258,19 +357,20 @@ function buildCup() {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < RAYS; i++) {
     const h = 1 - (i + 0.5) / RAYS * 0.78, a = i * 2.399963, s = Math.sqrt(1 - h * h);
-    const dir = new THREE.Vector3(Math.sin(a) * s, h, Math.cos(a) * s), len = [1.12, 0.78, 0.96][i % 3];
+    const dir = new THREE.Vector3(Math.sin(a) * s, h, Math.cos(a) * s), len = [0.92, 0.64, 0.78][i % 3];
     q.setFromUnitVectors(up, dir);
     rods.setMatrixAt(i, m.compose(origin.clone().addScaledVector(dir, len / 2), q, new THREE.Vector3(1, len, 1)));
     beads.setMatrixAt(i, m.compose(origin.clone().addScaledVector(dir, len), q, new THREE.Vector3().setScalar([0.034, 0.02, 0.026][i % 3])));
   }
   cup.add(rods, beads);
-  cupHeight = b + 0.68 + 1.15;
+  cupHeight = b + 0.68 + 0.95;
 
   scene.add(cup);
   // zrkadlový obraz pod leštenou podlahou
   mirror = cup.clone();
   mirror.scale.y = -1;
   scene.add(mirror);
+  pawns = [cup, mirror].flatMap(g => g.getObjectsByProperty('name', 'pawn'));
 }
 let mirror;
 
@@ -278,6 +378,7 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(89, 64),
   new THREE.MeshBasicMaterial({ color: new THREE.Color(0.0045, 0.0075, 0.02), transparent: true, opacity: 0.8, toneMapped: false }));
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.002;
+floor.renderOrder = -1;
 scene.add(floor);
 
 // ---------- ohňostroj ----------
@@ -349,8 +450,8 @@ const narrow = () => innerWidth <= 760 || innerWidth <= innerHeight;
 function view(i) {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   // časť obrazovky, ktorú pohár reálne má (zvyšok je zoznam)
-  const usableH = narrow() ? 0.66 : 0.9, usableW = narrow() ? 1 : 0.62;
-  if (i < 0) return { y: cupHeight / 2, polar: 1.44, dist: 1 + Math.max(cupHeight / 2 / (tan * usableH), (baseR + 0.2) / (tan * camera.aspect * usableW)) };
+  const usableH = narrow() ? 0.66 : 0.87, usableW = narrow() ? 1 : 0.62;
+  if (i < 0) return { y: cupHeight / 2, polar: 1.4, dist: 1 + Math.max(cupHeight / 2 / (tan * usableH), (baseR + 0.7) / (tan * camera.aspect * usableW)) };
   return { y: bandY(i), polar: 1.42, dist: bandR(i) + Math.max(0.62 / (tan * usableH), (bandR(i) + 0.03) / (tan * camera.aspect * usableW)) };
 }
 function select(i) {
@@ -402,10 +503,11 @@ function frame(now) {
   mirror.rotation.y = cup.rotation.y;
   scene.environmentRotation.y = sph.theta;   // štúdio sa otáča s kamerou, nápis je vždy nasvietený
   updateBursts(dt);
+  updatePawns(dt);
   renderer.render(scene, camera);
 }
 
-await Promise.all(['A', 'Š'].map(s => document.fonts.load('600 80px Barlow', s)));
+await Promise.all(['A', 'Š'].flatMap(s => ['600 80px Barlow', '80px Limelight'].map(f => document.fonts.load(f, s))));
 buildCup();
 resize();
 addEventListener('resize', resize);
