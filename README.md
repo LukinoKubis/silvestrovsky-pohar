@@ -1,4 +1,4 @@
-# Silvestrovský pohár
+# Silvestrovský pohár Martina Gurbaľa
 
 3D putovný pohár s vyrytými menami víťazov silvestrovských aktivít.
 
