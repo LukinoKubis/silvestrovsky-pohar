@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.min.js?v=5';
+import * as THREE from './vendor/three.min.js?v=6';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=5';
+import { TITLE, WINNERS } from './winners.js?v=6';
 
 const TAU = Math.PI * 2;
 const REPEATS = 3;            // názov pohára je po obvode trikrát, aby bol vždy nejaký vpredu
@@ -278,8 +278,8 @@ function boardMaterial(inner, outer) {
     x.closePath();
     x.fillStyle = i ? colors[i % 3] : '#0c1430';
     x.fill();
-    if (i) icon(x, i % 3, 0, mid, 62, '#fff');
-    else text(x, '12', 0, mid + 52, 150, 300, '#ffc658', 0, 0, DECO);   // polnoc
+    if (i) icon(x, i % 3, 0, mid + 40, 92, '#fff');
+    else text(x, '12', 0, mid + 105, 190, 300, '#ffc658', 0, 0, DECO);   // polnoc
     x.restore();
   }
   const map = new THREE.CanvasTexture(c);
@@ -288,9 +288,9 @@ function boardMaterial(inner, outer) {
   return new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15 });
 }
 
-// Každých pár sekúnd jedna figúrka preskočí o políčko, v smere hodinových ručičiek
+// Figúrky skáču po jednej dookola v smere hodinových ručičiek, takže sa nikdy nestretnú na políčku
 const pawnState = PAWNS.map((_, i) => ({ tile: -(i * 3 + 1), hop: 1 }));
-let pawns = [], nextHop = 1.5, turn = 0;
+let pawns = [], pawnFloor = 0, nextHop = 1.5, turn = 0;
 function updatePawns(dt) {
   if (!calm && (nextHop -= dt) < 0) {
     nextHop = 1.1;
@@ -300,28 +300,21 @@ function updatePawns(dt) {
   for (const p of pawnState) p.hop = Math.min(1, p.hop + dt / 0.55);
   for (const m of pawns) {
     const i = m.userData.i, p = pawnState[i], e = p.hop * p.hop * (3 - 2 * p.hop);
-    const a = (p.tile + 1 - e + (i % 2 ? 0.24 : -0.24)) * TAU / TILES, rad = baseR + (i < 2 ? 0.22 : 0.45);
-    m.position.set(Math.sin(a) * rad, 0.095 + Math.sin(p.hop * Math.PI) * 0.16, Math.cos(a) * rad);
+    const a = (p.tile + 1 - e) * TAU / TILES, rad = 0.74;
+    m.position.set(Math.sin(a) * rad, pawnFloor + Math.sin(p.hop * Math.PI) * 0.16, Math.cos(a) * rad);
   }
 }
 
 let cupHeight = 0;
 function buildCup() {
-  // herný plán: dvanásť políčok ako hodiny na ciferníku
-  const R = baseR, B = R + 0.6;
-  lathe([[0, 0], [B, 0], [B + 0.02, 0.02], [B + 0.02, 0.07], [B, 0.09], [R, 0.09]]);
-  ring(B - 0.01, 0.09, 0.022);
-  const board = new THREE.Mesh(new THREE.RingGeometry(R + 0.08, B - 0.02, 144, 1), boardMaterial(R + 0.08, B - 0.02));
-  board.rotation.x = -Math.PI / 2; board.position.y = 0.094;
-  cup.add(board);
-  PAWNS.forEach((color, i) => {
-    const pawn = new THREE.Mesh(pawnGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.1 }));
-    pawn.name = 'pawn';
-    pawn.userData.i = i;
-    cup.add(pawn);
-  });
-  ring(R + 0.08, 0.1, 0.02);
-  lathe(curve([[R + 0.08, 0.1], [R + 0.03, 0.14], [R - 0.03, 0.24], [R - 0.01, 0.36], [R, BASE_H]], 24));
+  // podstavec: dva stupne lešteného dreva so zlatými hranami a strieborná pätka
+  const R = baseR, P = R + 0.36;
+  const wood = new THREE.MeshStandardMaterial({ color: '#5a2a14', roughness: 0.24, metalness: 0.08, side: THREE.DoubleSide });
+  lathe([[0, 0], [P - 0.02, 0], [P, 0.02], [P, 0.15], [P - 0.02, 0.17], [R + 0.19, 0.17]], null, wood);
+  ring(P - 0.015, 0.165, 0.02);
+  lathe([[R + 0.19, 0.17], [R + 0.19, 0.27], [R + 0.17, 0.29], [R, 0.29]], null, wood);
+  ring(R + 0.175, 0.285, 0.018);
+  lathe(curve([[R + 0.14, 0.29], [R + 0.09, 0.31], [R + 0.02, 0.35], [R, BASE_H]], 20));
   ring(R, BASE_H, 0.02);
   // stupňovitá veža: päť prstencov s víťazmi
   for (let i = 0; i < bandCount; i++) {
@@ -338,10 +331,23 @@ function buildCup() {
   band(D, y + DH / 2, DH, engraved(D, DH, drawTitle, '#ffc658', '#2a1705'));
   ring(D, y, 0.034, silver);
   y += DH;
-  ring(D, y, 0.034, silver);
+  // ochodza okolo presýpacích hodín: herný plán s dvanástimi políčkami ako ciferník
+  const B = 0.99;
+  lathe(curve([[D, y], [D + 0.02, y + 0.03], [B - 0.02, y + 0.075], [B, y + 0.1]], 20));
+  lathe([[B, y + 0.1], [B, y + 0.13], [0, y + 0.13]]);
+  y += 0.13;
+  ring(B - 0.005, y, 0.024);
+  const board = new THREE.Mesh(new THREE.RingGeometry(0.36, B - 0.02, 144, 1), boardMaterial(0.36, B - 0.02));
+  board.rotation.x = -Math.PI / 2; board.position.y = y + 0.003;
+  cup.add(board);
+  pawnFloor = y + 0.004;
+  PAWNS.forEach((color, i) => {
+    const pawn = new THREE.Mesh(pawnGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.1 }));
+    pawn.name = 'pawn';
+    pawn.userData.i = i;
+    cup.add(pawn);
+  });
   // presýpacie hodiny
-  lathe(curve([[D, y], [0.7, y + 0.06], [0.46, y + 0.1], [0.34, y + 0.15]], 24));
-  y += 0.15;
   const plate = [[0, 0], [0.33, 0], [0.345, 0.02], [0.33, 0.045], [0, 0.045]];
   lathe(plate.map(([r, h]) => [r, y + h]), null, gold);
   const g = y + 0.045, GH = 0.62;
@@ -471,7 +477,7 @@ function view(i) {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   // časť obrazovky, ktorú pohár reálne má (zvyšok je zoznam)
   const usableH = narrow() ? 0.66 : 0.87, usableW = narrow() ? 1 : 0.62;
-  if (i < 0) return { y: cupHeight / 2, polar: 1.4, dist: 1 + Math.max(cupHeight / 2 / (tan * usableH), (baseR + 0.7) / (tan * camera.aspect * usableW)) };
+  if (i < 0) return { y: cupHeight / 2, polar: 1.36, dist: 1 + Math.max(cupHeight / 2 / (tan * usableH), (baseR + 0.45) / (tan * camera.aspect * usableW)) };
   const ring = i % bandCount, r = bandR(ring);
   const near = slots > 3 ? Math.sin(Math.PI / slots) * 1.25 : 1;   // užší stĺpec = bližšie
   return { y: bandY(ring), polar: 1.42, dist: r + Math.max(0.62 * Math.max(near, 0.6) / (tan * usableH), (r * near + 0.03) / (tan * camera.aspect * usableW)) };
