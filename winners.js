@@ -1,4 +1,4 @@
-// Víťazi silvestrovských aktivít. Nový rok = nový riadok, poradie rokov aj mien je jedno, zoradia sa samy.
+// Víťazi silvestrovských aktivít. Nový rok = nový riadok, poradie je jedno.
 // Stačí riadok pridať, miesto na pohári si nájde sám (prvých 15 rokov v plnej veľkosti, potom sa písmo zmenšuje).
 export const TITLE = ['Silvestrovský pohár', 'Martina Gurbaľa'];
 export const WINNERS = [

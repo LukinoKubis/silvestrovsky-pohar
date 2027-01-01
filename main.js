@@ -1,16 +1,13 @@
-import * as THREE from './vendor/three.min.js?v=8';
+import * as THREE from './vendor/three.min.js?v=9';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=8';
+import { TITLE, WINNERS } from './winners.js?v=9';
 
 const TAU = Math.PI * 2;
 const REPEATS = 3;            // názov pohára je po obvode trikrát, aby bol vždy nejaký vpredu
 const BAND_H = 0.46;
 const BASE_H = 0.42;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// mená v roku podľa abecedy (krstné meno), nevyplnené meno z bodiek ide na koniec
-const blank = n => !/\p{L}/u.test(n);
-const byName = (a, b) => blank(a) - blank(b) || a.localeCompare(b, 'sk');
-const years = WINNERS.map(w => ({ ...w, names: [...w.names].sort(byName) })).sort((a, b) => a.year - b.year);   // najstarší hore
+const years = [...WINNERS].sort((a, b) => a.year - b.year);   // najstarší hore
 // Pohár má stále päť prstencov. Prvých päť rokov ide zhora nadol, ďalších päť do vedľajšieho
 // stĺpca a tak dookola: 3 stĺpce = 15 rokov, potom sa stĺpce zužujú (6 stĺpcov = 30 rokov).
 // Každý rok je na pohári práve raz, voľné miesta ostávajú prázdne a čakajú na ďalších víťazov.
