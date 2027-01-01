@@ -1,16 +1,24 @@
-import * as THREE from './vendor/three.min.js?v=3';
+import * as THREE from './vendor/three.min.js?v=4';
 const { OrbitControls } = THREE;
-import { TITLE, WINNERS } from './winners.js?v=3';
+import { TITLE, WINNERS } from './winners.js?v=4';
 
 const TAU = Math.PI * 2;
-const REPEATS = 3;            // každý nápis je po obvode trikrát, aby bol vždy nejaký vpredu
+const REPEATS = 3;            // názov pohára je po obvode trikrát, aby bol vždy nejaký vpredu
 const BAND_H = 0.46;
 const BASE_H = 0.42;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const years = [...WINNERS].sort((a, b) => a.year - b.year);   // najstarší hore
-const bandCount = Math.max(5, years.length);
+// Pohár má stále päť prstencov. Prvých päť rokov ide zhora nadol, ďalších päť do vedľajšieho
+// stĺpca a tak dookola: 3 stĺpce = 15 rokov, potom sa stĺpce zužujú (6 stĺpcov = 30 rokov).
+// Kým stĺpec nemá vlastný rok, opakuje sa v ňom starší, aby pohár nebol z boku prázdny.
+const bandCount = 5;
+const slots = Math.max(3, Math.ceil(years.length / bandCount));
+const ringYears = Array.from({ length: bandCount }, (_, ring) => {
+  const own = years.map((_, i) => i).filter(i => i % bandCount === ring);
+  return own.length ? Array.from({ length: slots }, (_, s) => own[s % own.length]) : null;
+});
 const barrelTop = BASE_H + bandCount * BAND_H;
-const bandR = i => 0.78 + i * 0.075;                          // každý ďalší rok je o stupienok širší
+const bandR = i => 0.78 + i * 0.075;                          // každý nižší prstenec je o stupienok širší
 const baseR = bandR(bandCount - 1);
 const bandY = i => barrelTop - (i + 0.5) * BAND_H;
 
@@ -23,7 +31,8 @@ for (const line of TITLE) {
   }
   document.querySelector('h1').append(row, ' ');
 }
-const buttons = years.map((w, i) => {
+const buttons = [];
+years.forEach((w, i) => {
   const btn = document.createElement('button');
   btn.setAttribute('aria-pressed', 'false');
   const year = document.createElement('b');
@@ -34,8 +43,8 @@ const buttons = years.map((w, i) => {
   btn.onclick = () => select(selected === i ? -1 : i);
   const li = document.createElement('li');
   li.append(btn);
-  document.querySelector('ol').append(li);
-  return btn;
+  document.querySelector('ol').prepend(li);   // v zozname je najnovší rok hore
+  buttons[i] = btn;
 });
 
 // ---------- scéna ----------
@@ -96,9 +105,10 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 24), skyMat));
 
 // ---------- rytie ----------
 // draw(ctx, ink, grow) nakreslí motív; z toho vznikne farba (tmavšie ryhy) aj normálová mapa (hĺbka).
-function engraved(radius, height, draw, metal = '#e4e8ee', ink = '#3a3f4b') {
-  const W = 2048;             // jedna tretina obvodu, textúra sa opakuje
-  const H = Math.round(W * height / (TAU * radius / REPEATS));
+// repeat: koľkokrát sa kresba zopakuje po obvode, W: šírka kresby v pixeloch
+function engraved(radius, height, draw, metal = '#e4e8ee', ink = '#3a3f4b', repeat = REPEATS, width = 2048) {
+  const W = Math.min(width, renderer.capabilities.maxTextureSize);
+  const H = Math.round(W * height / (TAU * radius / repeat));
   const make = () => {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
@@ -130,7 +140,7 @@ function engraved(radius, height, draw, metal = '#e4e8ee', ink = '#3a3f4b') {
     const t = new THREE.CanvasTexture(c);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
-    t.repeat.x = REPEATS;
+    t.repeat.x = repeat;
     t.anisotropy = maxAniso;
     return t;
   };
@@ -182,12 +192,27 @@ function icon(ctx, kind, x, y, r, ink, grow = 0) {
   ctx.restore();
 }
 
-const drawYear = (w, k) => (ctx, ink, grow, W, H) => {
+const drawYear = (w, x, cell, H, ctx, ink, grow) => {
   const line = H * 0.58 / w.names.length, size = Math.min(H * 0.29, line * 0.93);
-  text(ctx, String(w.year), W / 2, H * 0.28, H * 0.23, W * 0.8, ink, grow, 0.12);
-  w.names.forEach((name, i) => text(ctx, name.toLocaleUpperCase('sk'), W / 2, H * 0.3 + line * (i + 0.9), size, W * 0.8, ink, grow));
-  for (const x of [0, W]) icon(ctx, k % 3, x, H / 2, H * 0.17, ink, grow);
+  text(ctx, String(w.year), x, H * 0.28, H * 0.23, cell * 0.78, ink, grow, 0.12);
+  // v úzkych stĺpcoch sa celé meno zmenší, písmená sa nedeformujú
+  ctx.font = `600 ${size}px Barlow`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.04}px`;
+  const names = w.names.map(n => n.toLocaleUpperCase('sk'));
+  const fit = Math.min(1, cell * 0.78 / Math.max(...names.map(n => ctx.measureText(n).width)));
+  names.forEach((n, i) => text(ctx, n, x, H * 0.3 + line * (i + 0.9) - size * (1 - fit) * 0.35, size * fit, cell * 0.8, ink, grow));
 };
+function ringMaterial(k) {
+  const ring = ringYears[k];
+  if (!ring) return silver;
+  const single = ring.every(i => i === ring[0]), cells = single ? 1 : slots;
+  const draw = (ctx, ink, grow, W, H) => {
+    const cell = W / cells;
+    for (let s = 0; s < cells; s++) drawYear(years[ring[s]], (s + 0.5) * cell, cell, H, ctx, ink, grow);
+    for (let s = 0; s <= cells; s++) icon(ctx, k % 3, s * cell, H / 2, Math.min(H * 0.17, cell * 0.07), ink, grow);
+  };
+  return engraved(bandR(k), BAND_H, draw, undefined, undefined, single ? slots : 1, single ? 2048 : slots > 3 ? 6144 : 4096);
+}
 
 // Názov pohára: malý prvý riadok, pod ním veľké meno, každé slovo na vlastnom riadku
 const DECO = '{}px Limelight';
@@ -227,8 +252,8 @@ function ring(r, y, t = 0.022, material = gold) {
   m.rotation.x = Math.PI / 2; m.position.y = y;
   cup.add(m);
 }
-function band(r, y, h, material) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true, -TAU / REPEATS / 2), material);
+function band(r, y, h, material, cells = REPEATS) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true, -TAU / cells / 2), material);
   m.position.y = y;
   cup.add(m);
 }
@@ -303,10 +328,10 @@ function buildCup() {
   ring(R + 0.08, 0.1, 0.02);
   lathe(curve([[R + 0.08, 0.1], [R + 0.03, 0.14], [R - 0.03, 0.24], [R - 0.01, 0.36], [R, BASE_H]], 24));
   ring(R, BASE_H, 0.02);
-  // stupňovitá veža: jeden prstenec na rok
+  // stupňovitá veža: päť prstencov s víťazmi
   for (let i = 0; i < bandCount; i++) {
     const r = bandR(i), top = bandY(i) + BAND_H / 2;
-    band(r, bandY(i), BAND_H, years[i] ? engraved(r, BAND_H, drawYear(years[i], i)) : silver);
+    band(r, bandY(i), BAND_H, ringMaterial(i), slots);
     lathe([[i ? bandR(i - 1) : 0.66, top], [r, top]]);
     ring(r, top, 0.02);
   }
@@ -452,7 +477,9 @@ function view(i) {
   // časť obrazovky, ktorú pohár reálne má (zvyšok je zoznam)
   const usableH = narrow() ? 0.66 : 0.87, usableW = narrow() ? 1 : 0.62;
   if (i < 0) return { y: cupHeight / 2, polar: 1.4, dist: 1 + Math.max(cupHeight / 2 / (tan * usableH), (baseR + 0.7) / (tan * camera.aspect * usableW)) };
-  return { y: bandY(i), polar: 1.42, dist: bandR(i) + Math.max(0.62 / (tan * usableH), (bandR(i) + 0.03) / (tan * camera.aspect * usableW)) };
+  const ring = i % bandCount, r = bandR(ring);
+  const near = slots > 3 ? Math.sin(Math.PI / slots) * 1.25 : 1;   // užší stĺpec = bližšie
+  return { y: bandY(ring), polar: 1.42, dist: r + Math.max(0.62 * Math.max(near, 0.6) / (tan * usableH), (r * near + 0.03) / (tan * camera.aspect * usableW)) };
 }
 function select(i) {
   selected = i;
@@ -460,9 +487,14 @@ function select(i) {
   document.body.classList.toggle('close', i >= 0);
   goal = view(i);
   if (i >= 0) {
-    // natočiť najbližší nápis ku kamere
-    const step = TAU / REPEATS, az = controls.getAzimuthalAngle();
-    goal.rot = az + Math.round((cup.rotation.y - az) / step) * step;
+    // natočiť ku kamere najbližší stĺpec s týmto rokom
+    const az = controls.getAzimuthalAngle(), now = cup.rotation.y;
+    const turns = ringYears[i % bandCount].flatMap((y, s) => {
+      if (y !== i) return [];
+      const a = az - s * TAU / slots;
+      return [a + Math.round((now - a) / TAU) * TAU];
+    });
+    goal.rot = turns.reduce((a, b) => Math.abs(b - now) < Math.abs(a - now) ? b : a);
   }
 }
 controls.addEventListener('start', () => { goal = null; });
@@ -474,7 +506,7 @@ function resize() {
   if (narrow()) camera.setViewOffset(w, h, 0, h * 0.06, w, h);
   else camera.setViewOffset(w, h, -w * 0.13, 0, w, h);
   camera.updateProjectionMatrix();
-  controls.minDistance = 2.2;
+  controls.minDistance = 1.9;
   controls.maxDistance = Math.max(22, view(-1).dist * 1.4);
   const v = view(selected);
   controls.target.set(0, v.y, 0);

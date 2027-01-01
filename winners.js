@@ -1,5 +1,5 @@
 // Víťazi silvestrovských aktivít. Nový rok = nový riadok, poradie je jedno.
-// Každý rok dostane na pohári vlastný prstenec; po piatom roku pohár začne rásť.
+// Stačí riadok pridať, miesto na pohári si nájde sám (prvých 15 rokov v plnej veľkosti, potom sa písmo zmenšuje).
 export const TITLE = ['Silvestrovský pohár', 'Martina Gurbaľa'];
 export const WINNERS = [
   { year: 2026, names: ['Lukáš Kubis', 'Martin Mezei'] },
